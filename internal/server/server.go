@@ -9,7 +9,7 @@ import (
 
 	_ "github.com/joho/godotenv/autoload"
 
-	"very_unsecure_server/internal/database"
+	"very_insecure_server/internal/database"
 )
 
 type Server struct {

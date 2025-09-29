@@ -9,7 +9,7 @@ import (
 	"syscall"
 	"time"
 
-	"very_unsecure_server/internal/server"
+	"very_insecure_server/internal/server"
 )
 
 func gracefulShutdown(apiServer *http.Server, done chan bool) {

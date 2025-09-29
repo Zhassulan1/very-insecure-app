@@ -1,4 +1,4 @@
-module very_unsecure_server
+module very_insecure_server
 
 go 1.25.1
 

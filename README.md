@@ -1,4 +1,4 @@
-# Project very_unsecure_server
+# Project very_insecure_server
 
 This is the Lab task for "Secure Application development" discipline
 

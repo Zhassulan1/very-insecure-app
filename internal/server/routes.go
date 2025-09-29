@@ -3,6 +3,7 @@ package server
 import (
 	"fmt"
 	"net/http"
+	"os"
 	"strconv"
 
 	"github.com/gin-contrib/cors"
@@ -49,16 +50,22 @@ func (s *Server) healthHandler(c *gin.Context) {
 	c.JSON(http.StatusOK, s.db.Health())
 }
 
-// VERY INSECURE: Weak API key middleware
 func (s *Server) apiKeyMiddleware() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		apiKey := c.GetHeader("X-API-KEY")
+		expectedAPIKey := os.Getenv("API_KEY")
 
-		// VULNERABILITY: Hardcoded API key
-		if apiKey != "super_secret_key_123" {
+		if expectedAPIKey == "" {
+			c.JSON(http.StatusInternalServerError, gin.H{
+				"error": "Server configuration error",
+			})
+			c.Abort()
+			return
+		}
+
+		if apiKey == "" || apiKey != expectedAPIKey {
 			c.JSON(http.StatusUnauthorized, gin.H{
-				"error": "Invalid API key",
-				"hint":  "Try using: super_secret_key_123", // VULNERABILITY: Exposing secret in error
+				"error": "Invalid or missing API key",
 			})
 			c.Abort()
 			return

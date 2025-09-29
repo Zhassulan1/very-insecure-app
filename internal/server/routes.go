@@ -5,15 +5,50 @@ import (
 	"net/http"
 	"os"
 	"regexp"
-	"strconv"
 	"strings"
 	"time"
 
 	"github.com/gin-contrib/cors"
 	"github.com/gin-gonic/gin"
 	"github.com/golang-jwt/jwt/v5"
-	"golang.org/x/crypto/bcrypt"
 )
+
+// Input validation functions
+func validateUsername(username string) error {
+	if len(username) < 3 || len(username) > 50 {
+		return fmt.Errorf("username must be between 3 and 50 characters")
+	}
+
+	// Allow alphanumeric characters, underscore, and dash
+	validUsername := regexp.MustCompile(`^[a-zA-Z0-9_-]+$`)
+	if !validUsername.MatchString(username) {
+		return fmt.Errorf("username contains invalid characters")
+	}
+
+	return nil
+}
+
+func validatePassword(password string) error {
+	if len(password) < 8 || len(password) > 128 {
+		return fmt.Errorf("password must be between 8 and 128 characters")
+	}
+
+	return nil
+}
+
+func sanitizeString(input string) string {
+	// Remove potentially dangerous characters
+	input = strings.TrimSpace(input)
+	// Remove null bytes and control characters
+	cleaned := strings.Map(func(r rune) rune {
+		if r < 32 && r != 9 && r != 10 && r != 13 { // Allow tab, newline, carriage return
+			return -1
+		}
+		return r
+	}, input)
+
+	return cleaned
+}
 
 type Claims struct {
 	Username string `json:"username"`
@@ -107,29 +142,6 @@ func (s *Server) healthHandler(c *gin.Context) {
 	c.JSON(http.StatusOK, s.db.Health())
 }
 
-func (s *Server) apiKeyMiddleware() gin.HandlerFunc {
-	return func(c *gin.Context) {
-		apiKey := c.GetHeader("X-API-KEY")
-		expectedAPIKey := os.Getenv("API_KEY")
-
-		if expectedAPIKey == "" {
-			c.JSON(http.StatusInternalServerError, gin.H{
-				"error": "Server configuration error",
-			})
-			c.Abort()
-			return
-		}
-
-		if apiKey == "" || apiKey != expectedAPIKey {
-			c.JSON(http.StatusUnauthorized, gin.H{
-				"error": "Invalid or missing API key",
-			})
-			c.Abort()
-			return
-		}
-		c.Next()
-	}
-}
 
 func (s *Server) jwtMiddleware() gin.HandlerFunc {
 	return func(c *gin.Context) {
@@ -224,6 +236,25 @@ func (s *Server) loginHandler(c *gin.Context) {
 	if err := c.ShouldBindJSON(&loginData); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{
 			"error": "Invalid request format",
+		})
+		return
+	}
+
+	// Sanitize inputs
+	loginData.Username = sanitizeString(loginData.Username)
+	loginData.Password = sanitizeString(loginData.Password)
+
+	// Validate inputs
+	if err := validateUsername(loginData.Username); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{
+			"error": "Invalid username format",
+		})
+		return
+	}
+
+	if err := validatePassword(loginData.Password); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{
+			"error": "Invalid password format",
 		})
 		return
 	}

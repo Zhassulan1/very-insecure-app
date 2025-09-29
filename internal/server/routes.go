@@ -87,7 +87,6 @@ func (s *Server) RegisterRoutes() http.Handler {
 		protected.Use(s.jwtMiddleware())
 		{
 			protected.GET("/users", s.getUsersHandler)
-			protected.GET("/secret", s.secretHandler)
 		}
 	}
 
@@ -247,22 +246,3 @@ func (s *Server) loginHandler(c *gin.Context) {
 	})
 }
 
-// VULNERABILITY: Hardcoded secrets everywhere
-func (s *Server) secretHandler(c *gin.Context) {
-	secrets := gin.H{
-		"jwt_secret":          "jwt_secret_key_12345_very_secure",
-		"database_password":   "db_password_admin_123",
-		"encryption_key":      "encryption_key_aes_256_secret",
-		"api_master_key":      "master_api_key_dont_share_this",
-		"oauth_client_secret": "oauth_client_secret_github_12345",
-		"stripe_secret_key":   "sk_test_fake_stripe_key_12345",
-		"private_key":         "-----BEGIN RSA PRIVATE KEY-----\nMIIEpAIBAAKCAQEA...(truncated)",
-		"backup_codes":        []string{"backup1", "backup2", "backup3"},
-	}
-
-	c.JSON(http.StatusOK, gin.H{
-		"message": "Here are all the secrets!",
-		"secrets": secrets,
-		"warning": "This endpoint should not exist in production!",
-	})
-}

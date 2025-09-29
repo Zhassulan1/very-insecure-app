@@ -162,24 +162,47 @@ func (s *Server) jwtMiddleware() gin.HandlerFunc {
 	}
 }
 
-// VULNERABILITY: Exposes all users without proper authorization
 func (s *Server) getUsersHandler(c *gin.Context) {
+	// Get user claims from JWT middleware
+	claims, exists := c.Get("user_claims")
+	if !exists {
+		c.JSON(http.StatusInternalServerError, gin.H{
+			"error": "User claims not found",
+		})
+		return
+	}
+
+	userClaims, ok := claims.(*Claims)
+	if !ok {
+		c.JSON(http.StatusInternalServerError, gin.H{
+			"error": "Invalid user claims",
+		})
+		return
+	}
+
+	// Only admin users can access user list
+	if userClaims.Role != "admin" {
+		c.JSON(http.StatusForbidden, gin.H{
+			"error": "Insufficient permissions",
+		})
+		return
+	}
+
+	// Return only safe, non-sensitive user data
 	users := []map[string]interface{}{
 		{
 			"id":       1,
 			"username": "admin",
-			"password": "password123", // VULNERABILITY: Password in response
 			"email":    "admin@company.com",
 			"role":     "administrator",
-			"ssn":      "123-45-6789", // VULNERABILITY: Sensitive data exposed
+			"status":   "active",
 		},
 		{
 			"id":       2,
 			"username": "john_doe",
-			"password": "johnspassword", // VULNERABILITY: Password in response
 			"email":    "john@company.com",
 			"role":     "user",
-			"ssn":      "987-65-4321", // VULNERABILITY: Sensitive data exposed
+			"status":   "active",
 		},
 	}
 

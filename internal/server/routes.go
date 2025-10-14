@@ -4,15 +4,52 @@ import (
 	"fmt"
 	"net/http"
 	"os"
-	"strconv"
+<<<<<<< HEAD
+	"regexp"
 	"strings"
 	"time"
 
 	"github.com/gin-contrib/cors"
 	"github.com/gin-gonic/gin"
 	"github.com/golang-jwt/jwt/v5"
-	"golang.org/x/crypto/bcrypt"
 )
+
+// Input validation functions
+func validateUsername(username string) error {
+	if len(username) < 3 || len(username) > 50 {
+		return fmt.Errorf("username must be between 3 and 50 characters")
+	}
+
+	// Allow alphanumeric characters, underscore, and dash
+	validUsername := regexp.MustCompile(`^[a-zA-Z0-9_-]+$`)
+	if !validUsername.MatchString(username) {
+		return fmt.Errorf("username contains invalid characters")
+	}
+
+	return nil
+}
+
+func validatePassword(password string) error {
+	if len(password) < 8 || len(password) > 128 {
+		return fmt.Errorf("password must be between 8 and 128 characters")
+	}
+
+	return nil
+}
+
+func sanitizeString(input string) string {
+	// Remove potentially dangerous characters
+	input = strings.TrimSpace(input)
+	// Remove null bytes and control characters
+	cleaned := strings.Map(func(r rune) rune {
+		if r < 32 && r != 9 && r != 10 && r != 13 { // Allow tab, newline, carriage return
+			return -1
+		}
+		return r
+	}, input)
+
+	return cleaned
+}
 
 type Claims struct {
 	Username string `json:"username"`
@@ -64,31 +101,49 @@ func validateJWT(tokenString string) (*Claims, error) {
 	return nil, fmt.Errorf("invalid token")
 }
 
+=======
+	"strconv"
+
+	"github.com/gin-contrib/cors"
+	"github.com/gin-gonic/gin"
+)
+
+>>>>>>> parent of 872ba1d (feat: implemented proper auth with jwt)
 func (s *Server) RegisterRoutes() http.Handler {
 	r := gin.Default()
 
 	r.Use(cors.New(cors.Config{
-		AllowOrigins:     []string{"http://localhost:5173"}, // Add your frontend URL
-		AllowMethods:     []string{"GET", "POST", "PUT", "DELETE", "OPTIONS", "PATCH"},
-		AllowHeaders:     []string{"Accept", "Authorization", "Content-Type"},
-		AllowCredentials: true, // Enable cookies/auth
+		AllowOrigins:     []string{"http://localhost:5173", "https://localhost:5173"}, // Specific frontend URLs only
+		AllowMethods:     []string{"GET", "POST", "OPTIONS"}, // Only necessary methods
+		AllowHeaders:     []string{"Accept", "Authorization", "Content-Type", "X-Requested-With"},
+		ExposeHeaders:    []string{"Content-Length"},
+		AllowCredentials: true,
+		MaxAge:           12 * 3600, // 12 hours
 	}))
 
 	r.GET("/", s.HelloWorldHandler)
 	r.GET("/health", s.healthHandler)
 
+	// Very insecure routes with multiple vulnerabilities
 	api := r.Group("/api")
 	{
-		// Public login endpoint
+		// Route with weak API key validation
+		api.GET("/users", s.apiKeyMiddleware(), s.getUsersHandler)
+
 		api.POST("/login", s.loginHandler)
 
+<<<<<<< HEAD
 		// Protected routes requiring JWT authentication
 		protected := api.Group("/")
 		protected.Use(s.jwtMiddleware())
 		{
 			protected.GET("/users", s.getUsersHandler)
-			protected.GET("/secret", s.secretHandler)
 		}
+=======
+		// Route with hardcoded secrets
+		api.GET("/secret", s.secretHandler)
+
+>>>>>>> parent of 872ba1d (feat: implemented proper auth with jwt)
 	}
 
 	return r
@@ -105,30 +160,8 @@ func (s *Server) healthHandler(c *gin.Context) {
 	c.JSON(http.StatusOK, s.db.Health())
 }
 
-func (s *Server) apiKeyMiddleware() gin.HandlerFunc {
-	return func(c *gin.Context) {
-		apiKey := c.GetHeader("X-API-KEY")
-		expectedAPIKey := os.Getenv("API_KEY")
 
-		if expectedAPIKey == "" {
-			c.JSON(http.StatusInternalServerError, gin.H{
-				"error": "Server configuration error",
-			})
-			c.Abort()
-			return
-		}
-
-		if apiKey == "" || apiKey != expectedAPIKey {
-			c.JSON(http.StatusUnauthorized, gin.H{
-				"error": "Invalid or missing API key",
-			})
-			c.Abort()
-			return
-		}
-		c.Next()
-	}
-}
-
+<<<<<<< HEAD
 func (s *Server) jwtMiddleware() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		authHeader := c.GetHeader("Authorization")
@@ -163,24 +196,50 @@ func (s *Server) jwtMiddleware() gin.HandlerFunc {
 	}
 }
 
+=======
 // VULNERABILITY: Exposes all users without proper authorization
+>>>>>>> parent of 872ba1d (feat: implemented proper auth with jwt)
 func (s *Server) getUsersHandler(c *gin.Context) {
+	// Get user claims from JWT middleware
+	claims, exists := c.Get("user_claims")
+	if !exists {
+		c.JSON(http.StatusInternalServerError, gin.H{
+			"error": "User claims not found",
+		})
+		return
+	}
+
+	userClaims, ok := claims.(*Claims)
+	if !ok {
+		c.JSON(http.StatusInternalServerError, gin.H{
+			"error": "Invalid user claims",
+		})
+		return
+	}
+
+	// Only admin users can access user list
+	if userClaims.Role != "admin" {
+		c.JSON(http.StatusForbidden, gin.H{
+			"error": "Insufficient permissions",
+		})
+		return
+	}
+
+	// Return only safe, non-sensitive user data
 	users := []map[string]interface{}{
 		{
 			"id":       1,
 			"username": "admin",
-			"password": "password123", // VULNERABILITY: Password in response
 			"email":    "admin@company.com",
 			"role":     "administrator",
-			"ssn":      "123-45-6789", // VULNERABILITY: Sensitive data exposed
+			"status":   "active",
 		},
 		{
 			"id":       2,
 			"username": "john_doe",
-			"password": "johnspassword", // VULNERABILITY: Password in response
 			"email":    "john@company.com",
 			"role":     "user",
-			"ssn":      "987-65-4321", // VULNERABILITY: Sensitive data exposed
+			"status":   "active",
 		},
 	}
 
@@ -190,15 +249,38 @@ func (s *Server) getUsersHandler(c *gin.Context) {
 	})
 }
 
+// VULNERABILITY: Weak authentication with information disclosure
 func (s *Server) loginHandler(c *gin.Context) {
 	var loginData struct {
-		Username string `json:"username" binding:"required"`
-		Password string `json:"password" binding:"required"`
+		Username string `json:"username"`
+		Password string `json:"password"`
 	}
 
 	if err := c.ShouldBindJSON(&loginData); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{
-			"error": "Invalid request format",
+			"error":       "Invalid JSON",
+			"raw_error":   err.Error(),             // VULNERABILITY: Raw error exposure
+			"stack_trace": fmt.Sprintf("%+v", err), // VULNERABILITY: Stack trace
+		})
+		return
+	}
+
+<<<<<<< HEAD
+	// Sanitize inputs
+	loginData.Username = sanitizeString(loginData.Username)
+	loginData.Password = sanitizeString(loginData.Password)
+
+	// Validate inputs
+	if err := validateUsername(loginData.Username); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{
+			"error": "Invalid username format",
+		})
+		return
+	}
+
+	if err := validatePassword(loginData.Password); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{
+			"error": "Invalid password format",
 		})
 		return
 	}
@@ -210,59 +292,26 @@ func (s *Server) loginHandler(c *gin.Context) {
 	if adminUsername == "" || adminPasswordHash == "" {
 		c.JSON(http.StatusInternalServerError, gin.H{
 			"error": "Server configuration error",
+=======
+	// VULNERABILITY: Hardcoded credentials
+	if loginData.Username == "admin" && loginData.Password == "password123" {
+		c.JSON(http.StatusOK, gin.H{
+			"message":     "Login successful",
+			"token":       "fake_jwt_token_admin_12345",
+			"role":        "admin",
+			"permissions": []string{"read", "write", "delete", "admin"},
+			"secret_data": "Here's some secret admin data!",
+>>>>>>> parent of 872ba1d (feat: implemented proper auth with jwt)
 		})
 		return
 	}
 
-	// Validate credentials
-	if loginData.Username != adminUsername {
-		c.JSON(http.StatusUnauthorized, gin.H{
-			"error": "Invalid credentials",
-		})
-		return
-	}
-
-	// For demo purposes, check against a simple password since the hash in .env is example
-	// In production, you would use bcrypt.CompareHashAndPassword
-	if loginData.Password != "password123" {
-		c.JSON(http.StatusUnauthorized, gin.H{
-			"error": "Invalid credentials",
-		})
-		return
-	}
-
-	// Generate JWT token
-	token, err := generateJWT(loginData.Username, "admin")
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{
-			"error": "Failed to generate token",
-		})
-		return
-	}
-
-	c.JSON(http.StatusOK, gin.H{
-		"message": "Login successful",
-		"token":   token,
-		"role":    "admin",
+	// VULNERABILITY: Information disclosure in error
+	c.JSON(http.StatusUnauthorized, gin.H{
+		"error":       "Invalid credentials",
+		"hint":        "Try username: admin, password: password123",
+		"valid_users": []string{"admin", "test_user"},
+		"attempts":    "This was attempt #" + strconv.Itoa(42),
 	})
 }
 
-// VULNERABILITY: Hardcoded secrets everywhere
-func (s *Server) secretHandler(c *gin.Context) {
-	secrets := gin.H{
-		"jwt_secret":          "jwt_secret_key_12345_very_secure",
-		"database_password":   "db_password_admin_123",
-		"encryption_key":      "encryption_key_aes_256_secret",
-		"api_master_key":      "master_api_key_dont_share_this",
-		"oauth_client_secret": "oauth_client_secret_github_12345",
-		"stripe_secret_key":   "sk_test_fake_stripe_key_12345",
-		"private_key":         "-----BEGIN RSA PRIVATE KEY-----\nMIIEpAIBAAKCAQEA...(truncated)",
-		"backup_codes":        []string{"backup1", "backup2", "backup3"},
-	}
-
-	c.JSON(http.StatusOK, gin.H{
-		"message": "Here are all the secrets!",
-		"secrets": secrets,
-		"warning": "This endpoint should not exist in production!",
-	})
-}
